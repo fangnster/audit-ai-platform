@@ -78,3 +78,10 @@ celery_app = Celery(
 )
 
 celery_app.conf.update(**celery_config)
+
+# Opt-in queue/database adapter. It registers with the existing AuditAI app;
+# it does not redirect legacy draft/document tasks to the synthetic handler.
+if os.environ.get("AUDIT_FLOW_ENABLED") == "1":
+    from app.taskflow.tasks import register_tasks
+
+    register_tasks(celery_app)
