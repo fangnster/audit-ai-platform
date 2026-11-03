@@ -1,0 +1,97 @@
+name: AuditAI Task Flow CI
+
+on:
+  push:
+    branches: [main, develop, codex/auditai-task-ci]
+    paths: ['backend/**', '.github/workflows/taskflow-ci.yml', 'docs/task-flow-ci.en.md']
+  pull_request:
+    branches: [main, develop]
+    paths: ['backend/**', '.github/workflows/taskflow-ci.yml', 'docs/task-flow-ci.en.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taskflow-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-taskflow-http-lock.txt
+      - name: Install selected task-flow dependencies
+        run: python -m pip install -r backend/requirements-taskflow-http-lock.txt
+      - name: Run SQLite reference and CI gates
+        run: >-
+          python backend/scripts/ci/run_taskflow_ci.py --mode unit
+          --out backend/test_outputs/taskflow-ci-unit
+      - name: Retain unit evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-unit-${{ github.run_id }}
+          path: backend/test_outputs/taskflow-ci-unit/evidence/
+          retention-days: 5
+          if-no-files-found: warn
+
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16.10
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7.2.11-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Disposable service-only credentials; no deployment/provider secrets.
+      AUDIT_CI_POSTGRES_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/postgres
+      AUDIT_CI_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-taskflow-http-lock.txt
+      - name: Install selected task-flow dependencies
+        run: python -m pip install -r backend/requirements-taskflow-http-lock.txt
+      - name: Migrate fresh databases and run real worker and HTTP suites
+        run: >-
+          python backend/scripts/ci/run_taskflow_ci.py --mode live --external-services
+          --out backend/test_outputs/taskflow-ci-live
+      - name: Retain sanitized live evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-live-${{ github.run_id }}
+          path: backend/test_outputs/taskflow-ci-live/evidence/
+          retention-days: 5
+          if-no-files-found: warn

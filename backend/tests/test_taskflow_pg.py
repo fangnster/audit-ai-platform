@@ -453,9 +453,10 @@ class PgTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("flow_revision", path)
         revision = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(revision)
-        params = psycopg2.extensions.parse_dsn(self.dsn)
+        # Preserve the validated test DSN, including password and connection options.
+        # Rebuilding a passwordless URL hid this CI failure under local trust auth.
         engine = create_engine(
-            f"postgresql+psycopg2://{params['user']}@127.0.0.1:{params['port']}/{params['dbname']}"
+            "postgresql+psycopg2://", creator=lambda: psycopg2.connect(self.dsn)
         )
         try:
             with engine.begin() as connection:
