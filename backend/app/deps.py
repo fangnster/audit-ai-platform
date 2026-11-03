@@ -10,24 +10,33 @@ from app.database import get_db
 from app.middleware.auth import decode_token
 from app.models.case import CaseMember
 from app.models.user import User
-from app.models.organization import OrgMember, Organization, MemberRole
+from app.models.organization import OrgMember, MemberRole
 
-bearer_scheme = HTTPBearer()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(bearer_scheme)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid access token", headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise unauthorized
     payload = decode_token(credentials.credentials)
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    if payload.get("type") != "access" or not payload.get("exp"):
+        raise unauthorized
+    try:
+        user_id = uuid.UUID(payload["sub"])
+    except (ValueError, TypeError, AttributeError, KeyError):
+        raise unauthorized
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+        raise unauthorized
     return user
 
 
@@ -45,9 +54,7 @@ async def get_current_org_member(
     org_id: Optional[uuid.UUID] = None,
 ) -> OrgMember:
     """Get the current user's membership in the org (from token or query param)."""
-    payload = decode_token  # org_id should be in JWT
-    # In practice, org_id is embedded in JWT claims during login
-    # This is a simplified version
+    # Explicit org_id is checked against current database membership.
     if not org_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="org_id required")
 

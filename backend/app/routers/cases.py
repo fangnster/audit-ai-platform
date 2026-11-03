@@ -5,8 +5,10 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.models.case import Case, CaseMember, CaseStatus, CaseType, CaseMemberRole
+from app.models.user import User
 from app.deps import CurrentUser, DB, ensure_case_member
 from app.services.cache import delete_pattern, get_json, set_json
 from app.services.todo_org import get_or_create_todo_org
@@ -140,7 +142,7 @@ async def list_cases(current_user: CurrentUser, db: DB):
         .join(CaseMember, CaseMember.case_id == Case.id)
         .where(
             CaseMember.user_id == current_user.id,
-            Case.is_deleted == False,
+            Case.is_deleted.is_(False),
         )
         .order_by(Case.updated_at.desc())
     )
@@ -164,7 +166,7 @@ async def list_trash(current_user: CurrentUser, db: DB):
         .join(CaseMember, CaseMember.case_id == Case.id)
         .where(
             CaseMember.user_id == current_user.id,
-            Case.is_deleted == True,
+            Case.is_deleted.is_(True),
         )
         .order_by(Case.updated_at.desc())
     )
@@ -301,17 +303,30 @@ async def update_case_status(case_id: uuid.UUID, body: UpdateCaseStatusRequest, 
 
 @router.post("/{case_id}/members", status_code=201)
 async def add_case_member(case_id: uuid.UUID, body: AddMemberRequest, current_user: CurrentUser, db: DB):
-    await ensure_case_member(db, case_id, current_user.id)
+    case = await _get_case_for_user(case_id, current_user, db)
+    if case.is_deleted or case.lead_lawyer_id != current_user.id:
+        raise HTTPException(403, "Only the case owner may manage members")
+    target = await db.get(User, body.user_id)
+    if not target or not target.is_active:
+        raise HTTPException(404, "Active user not found")
     member = CaseMember(case_id=case_id, user_id=body.user_id, role=body.role)
     db.add(member)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "Case membership already exists")
     await _invalidate_case_cache()
     return {"case_id": str(case_id), "user_id": str(body.user_id), "role": body.role}
 
 
 @router.delete("/{case_id}/members/{user_id}", status_code=204)
 async def remove_case_member(case_id: uuid.UUID, user_id: uuid.UUID, current_user: CurrentUser, db: DB):
-    await ensure_case_member(db, case_id, current_user.id)
+    case = await _get_case_for_user(case_id, current_user, db)
+    if case.is_deleted or case.lead_lawyer_id != current_user.id:
+        raise HTTPException(403, "Only the case owner may manage members")
+    if user_id == case.lead_lawyer_id:
+        raise HTTPException(409, "Cannot remove the case owner")
     result = await db.execute(
         select(CaseMember).where(CaseMember.case_id == case_id, CaseMember.user_id == user_id)
     )

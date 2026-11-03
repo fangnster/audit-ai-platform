@@ -21,11 +21,17 @@ from app.taskflow.schema import SCHEMA_SQL
 
 
 class PgTaskFlow:
-    def __init__(self, dsn, *, test_hook=None):
+    def __init__(self, dsn, *, test_hook=None, cursor=None):
         self.dsn, self.test_hook = dsn, test_hook
+        # Trusted HTTP gateway may share its authorization transaction. Never
+        # accept this cursor or transaction control from a client request.
+        self._cursor = cursor
 
     @contextmanager
     def tx(self):
+        if self._cursor is not None:
+            yield self._cursor
+            return
         connection = psycopg2.connect(
             self.dsn, connect_timeout=3, application_name="audit-task-flow"
         )

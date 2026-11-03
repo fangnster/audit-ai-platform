@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import engine
 from app.logging_config import configure_logging
-from app.models import *  # register all models with SQLAlchemy
+from app.models import *  # noqa: F403 - register all models with SQLAlchemy
 from app.services.cache import close_cache_clients
 
 from app.routers import auth, orgs, cases, documents, facts, drafts, tasks, translation, sessions, ws, knowledge, admin
@@ -93,6 +94,11 @@ app.include_router(sessions.router,    prefix=f"{API}/sessions",    tags=["Sessi
 app.include_router(knowledge.router,   prefix=f"{API}/knowledge",   tags=["Knowledge"])
 app.include_router(admin.router,       prefix=f"{API}/admin",       tags=["Admin"])
 app.include_router(ws.router,          tags=["WebSockets"])
+
+if os.environ.get("AUDIT_FLOW_ENABLED") == "1":
+    from app.routers import task_flow
+
+    app.include_router(task_flow.router, prefix=f"{API}/cases/{{case_id}}/task-flow", tags=["Task Flow"])
 
 
 @app.get("/health")

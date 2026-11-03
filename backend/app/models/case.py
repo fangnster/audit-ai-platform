@@ -1,8 +1,7 @@
 import uuid
-from typing import Optional
 from datetime import datetime
 from enum import Enum as PyEnum
-from sqlalchemy import String, Enum, ForeignKey, DateTime, Boolean, Index, func, text
+from sqlalchemy import String, Enum, ForeignKey, DateTime, Boolean, Index, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
@@ -63,6 +62,7 @@ class Case(Base):
 class CaseMember(Base):
     __tablename__ = "case_members"
     __table_args__ = (
+        UniqueConstraint("case_id", "user_id", name="uq_case_member_user"),
         Index("idx_case_members_case", "case_id"),
         Index("idx_case_members_user_case", "user_id", "case_id"),
     )
