@@ -1197,7 +1197,10 @@ export default function DraftsPage() {
                   <div key={revision.id} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 14 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <span className="badge badge-blue">#{revision.revision_number}</span>
-                      <span className="badge badge-gray">{revision.editor_role}</span>
+                      <span className="badge badge-gray">
+                        {revision.editor_role === 'lawyer' ? t('revisionAuditor')
+                          : revision.editor_role === 'agent' ? t('revisionAgent') : revision.editor_role}
+                      </span>
                       <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{revision.change_summary}</span>
                       <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '0.76rem' }}>
                         {formatLocalDateTime(revision.created_at, i18n.language)}

@@ -1,6 +1,8 @@
 # AuditAI · AI Agent Audit Workspace
 
-[English](README.en.md) · [简体中文](README.md) · [Interface previews](#interface-previews) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
+**[View all 6 interface screenshots →](#interface-previews)**
+
+[English](README.en.md) · [简体中文](README.md) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
 
 > A full-stack AI application for organizing audit evidence and drafting working papers: turn source documents into reviewable, structured facts, then use selected facts, reference material and auditor instructions to produce a draft.
 
@@ -36,6 +38,10 @@ The screenshots show the running AuditAI interface with a fictional revenue audi
 
 ![English AuditAI dashboard showing three fictional engagements and status totals](docs/images/audit-dashboard-en.jpg)
 
+**Engagement overview.** Open the files, facts, drafts, tasks, and agent run log for a single engagement.
+
+![English AuditAI engagement overview with its review status and workflow modules](docs/images/audit-engagement-en.jpg)
+
 **Evidence documents.** Upload audit files and inspect the parsing status of each file.
 
 ![English AuditAI evidence workspace showing the uploader and parsing status for sample documents](docs/images/audit-evidence-en.jpg)
@@ -47,6 +53,10 @@ The screenshots show the running AuditAI interface with a fictional revenue audi
 **Audit drafts.** Open a draft to read the evidence summary and find editing, revision history, and export controls.
 
 ![English AuditAI draft workspace showing an expanded evidence review draft and revision controls](docs/images/audit-drafts-en.jpg)
+
+**Draft revision history.** Compare the saved previews and change notes for two sample revisions, with a restore control for each version.
+
+![English AuditAI draft history showing a sample initial draft and the auditor revision](docs/images/audit-revisions-en.jpg)
 
 <a id="workflow"></a>
 ## Workflow and implemented capabilities
