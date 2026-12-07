@@ -1,61 +1,195 @@
-# AI Agent 审计协作平台
+# AuditAI · AI Agent 审计协作平台
 
-[English](README.en.md) · [公开 GitHub 仓库](https://github.com/fangnster/audit-ai-platform) · [命名兼容与本地备份 / Naming and backup](docs/naming_and_backup.md)
+[English](README.en.md) · [中文](README.md) · [项目用途](#overview) · [系统架构](#architecture) · [工程难点](#engineering-challenges) · [技术栈](#tech-stack) · [源码导览](#source-guide) · [部署与开发](#running-locally)
 
-> AuditAI：AI Agent 审计工作台，沿用“项目 → 证据 → 事实 → 报告 → 复核”的现有流程，辅助整理审计证据和起草审计报告。
+> 面向审计证据整理与底稿起草的全栈 AI 应用：将原始材料转为可复核的结构化事实，再结合选定事实、模板和审计人员指令生成底稿或报告草稿。
 
-本次调整以名称、界面文案和审计提示词为主，保留原有程序结构、接口、数据库和工作流。AI 生成的是供人工复核的底稿或报告草稿，不自动签发审计意见或证明合规。
+项目把文档处理、LLM 调用、后台任务、人工复核、版本记录和业务数据管理串成一套工作流。工程重点是让较慢且输出不确定的模型请求，能够在可观察、可重试、有来源依据的应用流程中工作。
 
-修改文档之前，原始程序已提交为 `0aaa122a7f25f887e32acc47905e188bbdf57fca`，并保存本地标签 `backup/pre-audit-20261023`、Git bundle 和源码归档。备份留在本机，恢复说明见[双语备份文档](docs/naming_and_backup.md)。
+<a id="overview"></a>
+## 项目是做什么的
+
+审计材料通常分散在财务报表、合同、会计记录、内控制度、函证和扫描件中。审计人员需要反复阅读、摘录、核对来源，再把不同文件中的信息组织成底稿。直接让模型阅读全部材料并生成一篇报告，会遇到上下文过长、来源难查、输出不稳定和人工修改难保留等问题。
+
+AuditAI 将工作拆为“项目 → 证据 → 候选事实 → 人工复核 → 底稿 → 修订与跟进”。用户决定解析重点、选取哪些事实与知识库内容、需要什么格式，并对最终内容负责。
+
+| 读者关心的问题 | 项目中的具体实现 |
+|---|---|
+| 谁使用 | 需要整理材料和起草工作底稿的审计人员，以及复核材料、跟进任务的使用者。 |
+| 输入什么 | PDF、DOCX、图片和文本材料；解析指令；用户维护的模板、范例和 Agent 策略。 |
+| 输出什么 | 带来源信息的候选事实、底稿或报告章节草稿、生成依据附录、修订历史和补材料任务。 |
+| 技术重点 | React/TypeScript 前端、FastAPI API、PostgreSQL 数据建模、Celery/Redis 后台任务，以及受预算控制的 LLM 工作流。 |
+| 人工负责什么 | 核验事实、判断证据是否充分、选择适用准则和审计程序、复核并决定是否使用生成内容。 |
+
+### 一个具体场景
+
+以收入审计材料整理为例：上传一份销售合同、一组凭证说明和一份内控制度后，使用者可以要求系统分别提取合同主体、期间、金额、审批要求和例外情况。系统保存候选事实及来源；审计人员核对后，选择相关事实，要求生成“审计目标、证据摘要、待核实差异、后续程序建议”四部分底稿草稿。
+
+如果某个金额存在异议，可以回到原事实填写修正意见并触发重解析，再调整底稿。这个场景说明的是可使用的工作方式，不代表系统已对真实客户完成审计，也不代表模型建议的程序已经执行。
+
+<a id="workflow"></a>
+## 核心工作流与功能
+
+```text
+建立审计项目
+  → 上传证据材料
+  → 手动触发 AI 解析，选择解析指令与参考内容
+  → 审核、编辑、确认事实，或提出异议并重解析
+  → 选择事实、模板和生成策略，起草底稿或报告章节
+  → 人工复核、AI 重写、翻译和版本比较
+  → 导出草稿，跟进补材料与复核任务
+```
+
+| 模块 | 已实现能力 |
+|---|---|
+| 审计项目 | 类型与状态管理、联系人信息、搜索、排序、分页、软删除与恢复；审计名称通过显示映射兼容现有数据。 |
+| 证据文件 | 原文件上传与下载、内置和自定义分类、手动解析、文本提取与 OCR 回退、解析结果导出。 |
+| 事实工作台 | 一份文件对应多条事实；编辑、确认、翻译、异议重解析，以及补材料任务。 |
+| 底稿生成 | 选择事实与知识库参考、自定义标题和结构、策略化生成、全文 AI 重写、修订快照；支持 Markdown、Word 和文本导出。 |
+| 知识库 | 用户自己的解析提示词、底稿模板、范例和 Agent 策略；按标题和标签筛选，按入口限制可选类型。 |
+| 任务与运行记录 | 跨项目待办、项目内任务、Agent 排队/处理中/完成/失败状态、输入输出、诊断、耗时及错误记录。 |
+| 应用体验 | 中英文界面、明暗主题、操作告警与历史、后台用户/项目管理；后台结果通过查询刷新及部分 WebSocket 事件更新。 |
+
+这里的 Agent 是负责提取、组织事实、起草和重写的应用组件，由明确的业务步骤调用；项目没有实现一个自主协商的多智能体系统。
+
+<a id="architecture"></a>
+## 系统架构
+
+```mermaid
+flowchart LR
+    User["审计人员 / 复核者"] --> UI["React + TypeScript"]
+    UI --> API["FastAPI · REST API"]
+    API <--> DB[("PostgreSQL · 业务与任务状态")]
+    API <--> Store["S3 兼容对象存储 · 原文件"]
+    API --> Queue["Redis · Celery 任务队列"]
+    Queue --> Worker["Celery Worker · 解析与生成"]
+    Worker <--> DB
+    Worker <--> Store
+    Worker --> LLM["HTTPX · OpenAI 兼容模型接口"]
+    API <--> Cache["Redis · 缓存与事件通知"]
+    Worker --> Cache
+    Cache --> Events["WebSocket 事件 + 页面查询刷新"]
+    Events --> UI
+```
+
+API 处理用户交互、访问校验和任务提交；Worker 执行较长的文件解析、事实重解析、底稿生成和重写。PostgreSQL 保存业务对象与任务状态，Redis 承担队列、短期缓存和事件通知，原文件优先进入 S3 兼容存储。图中的 Redis 节点表示不同职责，并不要求部署多个 Redis 实例。
+
+这是一套前后端分离、API 与 Worker 分进程的应用。Docker Compose 编排本地或单机服务，生产配置提供 Caddy 反向代理与 HTTPS 入口。
+
+<a id="engineering-challenges"></a>
+## 工程难点与解决方案
+
+### 1. 异构材料解析：既要尽量保留信息，又要控制输入规模
+
+**难点：** 可复制文本 PDF、扫描件和 Word 的处理方式不同；长材料一次送给模型，容易超出预算，简单截断又可能遗漏尾部信息。
+
+**实现：** 使用 PyMuPDF 提取 PDF 文本，文本不足时尝试 Tesseract OCR；DOCX 使用 python-docx。长文本按字符预算分块并保留重叠，配置最大分块数与输出事实数；合并结果时去重。空结果或低产出场景可触发额外提取，运行记录显示文本质量、分块、截断与潜在遗漏提示。
+
+**取舍：** 分块上限约束了模型请求量，也可能限制覆盖范围。“覆盖率”来自候选行、年份、章节和事实数量的启发式检查，不是经过标注集验证的抽取准确率。
+
+源码：[事实提取与解析诊断](backend/app/agents/fact_extractor.py) · [解析 Worker](backend/app/workers/document_tasks.py) · [解析相关回归场景](backend/tests/test_document_download.py)
+
+### 2. 长耗时任务：页面离开、重复点击和 Worker 失败都要有明确状态
+
+**难点：** 模型请求可能持续较长时间；把它完全绑定在页面请求里，会使用户难以判断任务是否仍在执行。重复提交和长期停留在处理中也会带来额外调用与界面锁定。
+
+**实现：** API 先保存 `AgentTask`，再通过 Celery 派发；业务记录区分排队、处理、完成和失败。相关入口检查已有活动任务，部分操作结合数据库行锁或 Redis 锁。提交和查询路径调用超时回收逻辑，释放陈旧任务；Worker 在写回相关结果前检查任务是否仍有效。前端刷新任务状态，并保留失败原因供重新发起时参考。
+
+**取舍：** 活动任务检查和锁用于抑制重复操作，并不构成通用的 exactly-once 执行保证；超时回收也不等于强制终止外部模型请求。
+
+源码：[任务提交](backend/app/routers/drafts.py) · [陈旧任务回收](backend/app/services/agent_tasks.py) · [Worker 生命周期](backend/app/workers/agent_tasks.py) · [回收逻辑测试](backend/tests/test_agent_task_release.py)
+
+### 3. 生成依据可回查：让人工能够复核“这段内容从哪里来”
+
+**难点：** 一篇底稿可能组合多份文件中的事实。只保存最终文字，会丢失来源、使用了哪些事实、如何修改以及为什么重写等上下文。
+
+**实现：** 事实关联来源文件，并在有数据时保留页码、位置和原文摘录。生成时构建引用事实与文件清单，附在草稿后供复核；重解析结合原事实、来源上下文和异议意见。草稿修改与重写保存内容快照、版本号、编辑角色和变更信息，运行记录保存输入输出与诊断。
+
+**取舍：** 来源字段与生成依据帮助人核对材料，不是自动正确性证明。当前推荐先确认事实再生成，但并未在所有生成路径强制阻断未确认事实；最终使用前仍需要人工核验。
+
+源码：[引用依据与版本写入](backend/app/workers/agent_tasks.py) · [事实与异议接口](backend/app/routers/facts.py) · [草稿修订模型](backend/app/models/draft.py) · [溯源辅助函数测试](backend/tests/test_traceability_helpers.py)
+
+### 4. 模型上下文与输出稳定性：把可变的远程服务包进可控接口
+
+**难点：** 大量事实、长提示词和多份模板会同时争用模型上下文；不同服务的响应形态、推理标签、空输出和网络超时也会影响后续处理。
+
+**实现：** 限制事实数量、单条事实和摘录长度、参考资料数量、用户指令长度及输出 token 数。统一的 HTTPX 适配层调用 OpenAI 兼容 `/chat/completions` 接口，解析可见文本、清理 `<think>` 标签并拒绝空输出。缓存键综合模型、端点、提示词和生成参数，使用 SHA-256 摘要和短 TTL 缓存减少相同请求的重复调用。
+
+**取舍：** 字符预算是实用上限控制，不是精确 tokenizer；当前实现依赖端点兼容性，不包含原生供应商 SDK 路由或自动跨供应商故障切换。
+
+源码：[统一模型适配层](backend/app/llm/provider.py) · [生成上下文组织](backend/app/agents/draft_generator.py) · [预算配置](backend/app/config.py) · [长输入回归场景](backend/tests/test_draft_sections.py)
+
+### 5. 数据与运行状态的一致性：异步写入之后，页面要看到正确对象
+
+**难点：** 项目、文件、事实、草稿和任务相互关联；后台操作结束后，数据库、列表缓存和浏览器中的状态可能不同步，只有“成功”提示也不足以说明哪个对象改变了。
+
+**实现：** SQLAlchemy 建模业务关联，Alembic 管理迁移，列表采用排序、分页及针对访问模式的索引。Redis 列表缓存使用短 TTL，并在相关变更后主动失效；前端使用 TanStack Query 管理查询刷新，Zustand 管理登录等本地状态。运行记录和告警尽量显示文件名、事实摘要、草稿标题与项目上下文。
+
+**取舍：** 查询缓存失败可回退到数据库，但 Celery 队列仍依赖 Redis。WebSocket 是部分事件通知通道，不替代持久化任务状态或查询刷新。
+
+源码：[缓存层](backend/app/services/cache.py) · [数据库迁移](backend/migrations/versions) · [Agent 运行记录界面](frontend/src/pages/AgentRunsPage.tsx) · [通知历史](frontend/src/utils/notificationHistory.ts)
+
+### 6. 应用边界与可维护性：把 AI 能力放进完整的业务系统
+
+**难点：** 文档与事实属于具体项目，模板属于用户；仅有模型调用不足以支撑文件管理、访问控制、删除恢复和故障定位。
+
+**实现：** REST 业务入口使用 JWT 用户身份与项目成员/对象访问检查，知识库按用户归属筛选，系统后台使用管理员标记。数据采用软删除与恢复；原文件通过存储抽象处理，对象存储不可用时存在受大小限制的数据库文件回退路径。请求日志包含请求 ID 与耗时，Agent 记录保留可读输入、结果与错误上下文。
+
+**取舍：** 这些是代码中已有的访问与运维机制，不代表已经完成全面安全审计或企业级合规认证；团队级知识库共享与完整组织权限仍未实现。
+
+源码：[业务访问依赖](backend/app/deps.py) · [文件存储与下载](backend/app/routers/documents.py) · [用户知识库](backend/app/routers/knowledge.py) · [请求日志](backend/app/main.py)
+
+<a id="tech-stack"></a>
+## 技术栈及选型职责
+
+| 层次 | 技术 | 在项目中解决的问题 |
+|---|---|---|
+| 前端 | React 18、TypeScript、Vite | 组件化页面、接口数据类型与前端构建。 |
+| 前端数据与交互 | TanStack Query、Zustand、Axios、React Router | 服务端查询缓存和失效、本地登录状态、请求封装与页面路由。 |
+| 语言与体验 | i18next、react-i18next、react-hot-toast | 中英文界面、操作反馈与告警历史。 |
+| API | Python、FastAPI、Pydantic、Uvicorn | 异步 REST 接口、请求校验、依赖注入与 OpenAPI 文档；部署以 Python 3.11 为目标。 |
+| 数据层 | PostgreSQL 16、SQLAlchemy 2、asyncpg、Alembic | 关系模型、JSONB 元数据、异步数据访问、索引与版本化迁移。 |
+| 后台任务 | Celery、Redis 7 | 解析与生成队列、Worker 分工、任务重试配置、缓存与 Pub/Sub。 |
+| 模型集成 | HTTPX、可配置的 OpenAI 兼容端点 | MiniMax、OpenAI 兼容服务或 Ollama 等端点接入；实际兼容性由配置的网关和模型决定。 |
+| 文档处理 | PyMuPDF、python-docx、Tesseract/pytesseract、Pillow | PDF/DOCX 文本提取、扫描件 OCR、Word 草稿导出。 |
+| 文件存储 | Boto3、MinIO、S3 兼容存储 | 本地与云端原文件存储；可接入 Cloudflare R2 等兼容服务。 |
+| 交付与验证 | Docker、Docker Compose、Caddy、pytest、pytest-asyncio、GitHub Actions | 服务编排、反向代理、回归测试与前端构建检查。 |
+
+知识库检索目前按标题和标签匹配，所选内容再进入模型上下文；当前版本没有实现 embedding 或向量检索。技术清单以本仓库实际依赖和调用路径为准。
+
+<a id="source-guide"></a>
+## 从哪里开始读源码
+
+| 想了解的能力 | 推荐入口 |
+|---|---|
+| 从页面操作到 API | [前端请求封装](frontend/src/api.ts)、[项目详情](frontend/src/pages/CaseDetailPage.tsx)、[后端路由](backend/app/routers) |
+| 原文件如何变成事实 | [文档接口](backend/app/routers/documents.py) → [解析任务](backend/app/workers/document_tasks.py) → [提取 Agent](backend/app/agents/fact_extractor.py) |
+| 多份证据如何进入底稿 | [生成接口](backend/app/routers/drafts.py) → [生成 Worker](backend/app/workers/agent_tasks.py) → [上下文与生成计划](backend/app/agents/draft_generator.py) |
+| 超时、缓存与失败怎么处理 | [任务回收](backend/app/services/agent_tasks.py)、[缓存服务](backend/app/services/cache.py)、[模型适配](backend/app/llm/provider.py) |
+| 数据模型与回归场景 | [模型](backend/app/models)、[迁移](backend/migrations/versions)、[测试](backend/tests)、[CI 定义](.github/workflows/ci.yml) |
+
+项目可用于讨论的工程主题包括：异步 API 与后台 Worker 的职责划分、LLM 输入预算与失败处理、异构文档提取、跨文档证据组织、版本快照与复核体验，以及前后端状态同步。
+
+## 项目现状与边界
+
+- 当前版本提供可运行的应用工作流和工程实现，不自动实施审计程序、出具审计意见或证明符合某项准则。
+- 模型自报置信度和解析覆盖提示不等于经过校准的准确率；仓库未提供可据此声明的生产吞吐量、审计准确率或节省工时基准。
+- 组织名称目前是资料与兼容字段，知识库主要按用户隔离；完整团队协作权限、客户门户和团队知识共享属于后续扩展。
+- 实现说明以仓库当前可见源码为准，后续扩展与评估目标不作为当前功能成果。有关数据与命名兼容、原始程序归档，见[双语说明](docs/naming_and_backup.md)。
+
+## 进一步阅读
+
+- [English project overview and setup](README.en.md)
+- [中文技术实现](docs/implementation.md) · [English implementation guide](docs/implementation.en.md)
+- [中文操作手册](docs/audit_user_manual.md) · [English user guide](docs/audit_user_manual.en.md)
+- [产品范围](docs/product_requirements.md) · [V1 平台说明](AI%20Agent%20审计协作平台%20V1.md)
+- [本地部署](docs/deployment_local_economical.md) · [远程部署](docs/deployment_remote_economical.md) · [维护手册](docs/remote_maintenance_runbook.md)
+
+应用 `/docs/` 页面对应的说明镜像保存在 `frontend/public/docs/`。
 
 ---
 
-## 当前功能范围
-
-- 审计人员注册时登记审计机构/公司，个人信息可维护联系电话和公司/审计机构名称；公司/审计机构当前只作为用户资料展示和编辑，不参与业务权限。
-- 审计项目支持状态流转、客户姓名/邮箱/电话维护、搜索、排序、分页、软删除、恢复和后台管理；客户邮箱或电话至少填写一个。
-- 文档上传后由审计人员手动触发后台解析，支持内置和自定义文件类型，包括内部控制；解析弹窗支持知识库检索和提示词模板；同一文件解析中会阻止重复触发。
-- 一篇文档可抽取多条事实；事实可确认、编辑、翻译、删除、提出异议并基于异议后台重解析；同一事实重解析中会阻止重复触发。
-- 知识库只按当前审计人员本人筛选，检索仅依靠标题和标签；解析/重解析只使用提示词模板和 Agent 策略，审计底稿生成/AI 重写可使用全部知识库类型。
-- Agent 审计底稿生成支持跨事实、跨知识库材料组织内容，并统一清理模型输出中的 `<think>` 标签；远端请求已加入输入预算、缓存、任务去重、超时释放和失败记录等保护。
-- 审计项目内提供独立「Agent 运行记录」，按文件解析和重解析、事实重解析、审计底稿生成和 AI 重写分类展示输入、结果、诊断、错误和可读上下文。
-- 顶部告警栏支持成功/失败历史查询；设置页可按类别分别控制弹出和历史记录，历史名称优先显示原始文件名、事实内容、底稿标题等可追踪源对象。
-- 任务中心支持跨审计项目待办；审计项目内「审计项目任务」支持新建、状态变更、标记完成、删除和恢复。
-- 系统后台支持概览、用户/审计项目搜索分页排序、用户启停、管理员授权、重置密码、删除用户和审计项目。
-- 前端支持明亮版与经典暗色版两套主题，审计人员可在设置中自行选择。
-
----
-
-## 技术栈
-
-| 层次 | 技术 |
-|------|------|
-| 后端 | Python 3.11 + FastAPI + Celery |
-| 数据库 | PostgreSQL 16 |
-| 缓存/队列 | Redis 7 |
-| 对象存储 | MinIO（本地）/ Cloudflare R2（云端） |
-| LLM | MiniMax / OpenAI Compatible / Claude / Gemini / Ollama（可切换） |
-| 前端 | React 18 + TypeScript + Vite |
-| 容器化 | Docker + Docker Compose |
-
----
-
-## 文档索引
-
-- [AI Agent 审计协作平台 V1.2 需求说明书](AI%20Agent%20审计协作平台%20V1.md)
-- [产品需求文档：当前实现版](docs/product_requirements.md)
-- [技术实现文档](docs/implementation.md)
-- [审计操作手册](docs/audit_user_manual.md)
-- [English audit user guide](docs/audit_user_manual.en.md)
-- [English implementation and operations guide](docs/implementation.en.md)
-- [审计命名兼容与本地备份（中英双语）](docs/naming_and_backup.md)
-- [本地部署文档](docs/deployment_local_economical.md)
-- [远程部署文档](docs/deployment_remote_economical.md)
-- [远程维护与 CI/CD 运维档案](docs/remote_maintenance_runbook.md)
-
-公开文档保存在 GitHub 的 `docs/` 目录；`frontend/public/docs/` 保存应用 `/docs/` 入口的镜像。`case_type`、`lawyer_approved`、`immigration_db`、`immigration-docs` 等技术标识继续兼容原有数据，界面显示为审计名称。完整映射见[命名说明](docs/naming_and_backup.md)。
-
----
+<a id="running-locally"></a>
 
 ## 环境要求
 

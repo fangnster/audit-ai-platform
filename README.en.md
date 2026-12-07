@@ -1,56 +1,195 @@
-# AuditAI — AI Agent Audit Workspace
+# AuditAI · AI Agent Audit Workspace
 
-[简体中文](README.md) · [Public repository](https://github.com/fangnster/audit-ai-platform)
+[English](README.en.md) · [简体中文](README.md) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
 
-AuditAI organizes audit projects, evidence, verified facts, working papers, report drafts and follow-up tasks. It reuses the existing application and workflow with audit terminology and prompts.
+> A full-stack AI application for organizing audit evidence and drafting working papers: turn source documents into reviewable, structured facts, then use selected facts, reference material and auditor instructions to produce a draft.
 
-AI output is a draft for human review. The application does not perform audit attestation, certify compliance or issue an audit opinion automatically.
+The application connects document processing, model calls, background jobs, human review, revision history and business data management. Its engineering focus is making slow and variable model responses usable inside an observable, retryable workflow with evidence references.
 
-## Workflow
+<a id="overview"></a>
+## What the project does
+
+Audit evidence often arrives as financial statements, contracts, accounting records, control policies, confirmations and scanned documents. Preparing a working paper involves reading those files, extracting relevant information, checking its source and connecting facts across documents. Sending the entire document collection to a model introduces context limits, inconsistent output and a difficult review process.
+
+AuditAI breaks that work into **project → evidence → candidate facts → human review → draft → revisions and follow-up**. The user chooses the extraction focus, supporting facts, reference material and output structure, and remains responsible for the final content.
+
+| Question | Concrete answer |
+|---|---|
+| Who uses it? | Audit practitioners organizing evidence and preparing working papers, and users reviewing materials or following up on tasks. |
+| What goes in? | PDF, DOCX, image and text files; extraction instructions; user-maintained templates, examples and Agent strategies. |
+| What comes out? | Candidate facts with source information, working-paper or report-section drafts, reference appendices, revision history and evidence follow-up tasks. |
+| What is technically involved? | A React/TypeScript client, FastAPI APIs, PostgreSQL data modeling, Celery/Redis background processing and budgeted LLM workflows. |
+| What remains a human decision? | Verifying facts, assessing evidence sufficiency, selecting applicable standards and audit procedures, and deciding whether to use the generated content. |
+
+### A concrete use case
+
+Consider preparing evidence for a revenue audit. A user uploads a sales contract, supporting voucher descriptions and a control policy, then asks the application to extract parties, periods, amounts, approval requirements and exceptions. Candidate facts are stored with their sources. After reviewing the evidence, the user selects relevant facts and requests a draft with four sections: audit objective, evidence summary, unresolved differences and suggested follow-up procedures.
+
+If an amount is disputed, the user can return to that fact, provide a correction, trigger re-parsing and revise the draft. This is an illustrative workflow, not a claim that the application has audited a real client or performed the procedures it suggests.
+
+<a id="workflow"></a>
+## Workflow and implemented capabilities
 
 ```text
-Create an audit project → Upload evidence → Manually start AI parsing
-→ Review and confirm facts → Select relevant facts and knowledge
-→ Generate one working-paper or report section → Review, rewrite and translate
-→ Track missing evidence and follow-up tasks → Export reviewed drafts
+Create an audit project
+  → Upload evidence
+  → Manually start AI parsing with instructions and selected references
+  → Review, edit and confirm facts, or dispute and re-parse them
+  → Select facts, templates and a strategy; generate a working-paper/report draft
+  → Review, rewrite, translate and compare revisions
+  → Export the draft and track evidence requests or review tasks
 ```
 
-- Projects support contact information, statuses, search, sorting, pagination, soft deletion and recovery. At least one contact email or phone number is required.
-- Evidence supports built-in and custom document types. Uploading a file does not automatically parse it.
-- Facts support confirmation, editing, translation, objections and asynchronous re-parsing.
-- Knowledge items belong to the current user. Search matches titles and tags. Parsing and re-parsing use prompt templates and Agent strategies; drafting and rewriting can use all knowledge types.
-- Parsing, re-parsing, drafting and rewriting run in Celery. Project-specific Agent run records show inputs, outputs, diagnostics and failures.
-- Task Center covers follow-up work across projects; project tasks cover the current project. Alerts retain recent success/failure history according to the user's preferences.
-- System administrators manage users and projects. Company/firm names are profile fields; they do not establish organization-level permissions or shared knowledge.
-- The interface supports Chinese and English, plus light and dark themes.
-
-## Documentation
-
-| Topic | 中文 | English |
-|---|---|---|
-| Project overview and quick start | [README](README.md) | This document |
-| Audit operator guide | [审计操作手册](docs/audit_user_manual.md) | [Audit user guide](docs/audit_user_manual.en.md) |
-| Architecture, API and operations | [技术实现](docs/implementation.md) | [Implementation guide](docs/implementation.en.md) |
-| Naming compatibility and backup | [中英文说明](docs/naming_and_backup.md) | [Bilingual guide](docs/naming_and_backup.md) |
-| Product scope | [产品需求](docs/product_requirements.md) | [Implemented capabilities](docs/implementation.en.md#implemented-capabilities-and-boundaries) |
-| Local deployment | [本地部署](docs/deployment_local_economical.md) | [Local development](#local-development) |
-| Production deployment and maintenance | [远程部署](docs/deployment_remote_economical.md), [维护手册](docs/remote_maintenance_runbook.md) | [Production operations](docs/implementation.en.md#production-operations) |
-| V1 overview | [平台说明](AI%20Agent%20审计协作平台%20V1.md) | [Workflow](#workflow) |
-
-Public documentation is kept in the repository's `docs/` directory and mirrored under `frontend/public/docs/` for the application's `/docs/` page.
-
-## Technology
-
-| Layer | Implementation |
+| Area | Implemented capabilities |
 |---|---|
-| API | Python 3.11, FastAPI, SQLAlchemy, Alembic |
-| Background work | Celery |
-| Database | PostgreSQL 16 |
-| Cache and queues | Redis 7 |
-| Storage | Local MinIO or an S3-compatible provider |
-| Language models | MiniMax, OpenAI-compatible, Claude, Gemini or Ollama |
-| Frontend | React 18, TypeScript, Vite |
-| Deployment | Docker Compose; Caddy for production HTTPS |
+| Projects | Types and statuses, contact details, search, sorting, pagination, soft deletion and recovery; display mappings preserve compatibility with stored type codes. |
+| Evidence | Original-file upload/download, built-in and custom classifications, manual parsing, text extraction with OCR fallback, and parsed-result export. |
+| Facts | Multiple facts per document, editing, confirmation, translation, objection-driven re-parsing and evidence follow-up tasks. |
+| Drafting | Selected facts and knowledge references, custom titles and structure, strategy-guided generation, full-draft AI rewriting, revision snapshots, Markdown/Word/text export. |
+| Knowledge | A user's own extraction prompts, drafting templates, examples and Agent strategies; title/tag filtering and entry-specific reference-type restrictions. |
+| Tasks and run records | Cross-project to-dos, project tasks, queued/processing/completed/failed states, recorded inputs/outputs, diagnostics, latency and errors. |
+| Application experience | Chinese/English interfaces, light/dark themes, alerts and history, administrator views; query refresh and selected WebSocket events update background results. |
+
+“Agent” refers here to application components for extracting evidence, organizing facts, drafting and rewriting, invoked by explicit workflow steps. The repository does not implement an autonomous, negotiating multi-agent system.
+
+<a id="architecture"></a>
+## Architecture
+
+```mermaid
+flowchart LR
+    User["Auditor / reviewer"] --> UI["React + TypeScript"]
+    UI --> API["FastAPI · REST API"]
+    API <--> DB[("PostgreSQL · business and task state")]
+    API <--> Store["S3-compatible storage · original files"]
+    API --> Queue["Redis · Celery broker"]
+    Queue --> Worker["Celery Worker · parsing and generation"]
+    Worker <--> DB
+    Worker <--> Store
+    Worker --> LLM["HTTPX · OpenAI-compatible model endpoint"]
+    API <--> Cache["Redis · cache and notifications"]
+    Worker --> Cache
+    Cache --> Events["WebSocket events + query refresh"]
+    Events --> UI
+```
+
+The API handles user interaction, access checks and job submission. Workers execute longer parsing, fact re-parsing, generation and rewriting operations. PostgreSQL stores business entities and task state; Redis provides the broker, short-lived caching and event notifications; original files primarily reside in S3-compatible storage. The Redis nodes describe separate responsibilities, not a requirement to deploy multiple Redis instances.
+
+The frontend, API and Worker are separate application processes. Docker Compose orchestrates local or single-host services; production configuration includes Caddy for reverse proxying and HTTPS.
+
+<a id="engineering-challenges"></a>
+## Engineering challenges and implementation choices
+
+### 1. Extracting heterogeneous evidence within a bounded input budget
+
+**Challenge.** Text PDFs, scans and Word files need different extraction paths. A whole-document model request can exceed practical limits, while simple truncation can lose useful information near the end.
+
+**Implementation.** PyMuPDF extracts PDF text, with a Tesseract OCR attempt when embedded text is insufficient; python-docx handles DOCX. Long text is split into overlapping, character-bounded chunks, with configurable chunk and fact limits. Results are deduplicated, and empty or low-yield cases can trigger additional extraction. Run diagnostics expose text quality, chunk counts, truncation and potential gaps.
+
+**Trade-off.** The chunk cap bounds model requests but can limit document coverage. The displayed coverage signal is a heuristic based on candidate lines, years, sections and extracted fact counts, not measured extraction accuracy against a labeled dataset.
+
+Source: [extraction and diagnostics](backend/app/agents/fact_extractor.py), [document Worker](backend/app/workers/document_tasks.py), [parsing regression scenarios](backend/tests/test_document_download.py).
+
+### 2. Giving slow background jobs a recoverable lifecycle
+
+**Challenge.** Model requests can outlive a page interaction. Users need to distinguish a running job from a failed one, while repeated clicks and jobs stuck in processing can consume additional calls or leave controls unavailable.
+
+**Implementation.** The API persists an `AgentTask` before Celery dispatch. Records distinguish queued, processing, completed and failed states. Relevant submission paths check for active jobs; selected operations also use database row locks or Redis locks. Submission/query paths invoke stale-task recovery, and Workers check whether a task remains active before persisting relevant results. The client refreshes task state and retains readable failure details for a user-initiated retry.
+
+**Trade-off.** Active-job checks and locks suppress duplicate actions; they are not a general exactly-once execution guarantee. Marking a stale job as failed does not itself terminate an external model request.
+
+Source: [draft submission](backend/app/routers/drafts.py), [stale-task recovery](backend/app/services/agent_tasks.py), [Worker lifecycle](backend/app/workers/agent_tasks.py), [recovery regression test](backend/tests/test_agent_task_release.py).
+
+### 3. Making generated content inspectable through sources and revisions
+
+**Challenge.** A draft can combine facts from several documents. Keeping only its final text loses the context needed to check sources, understand an objection or compare changes.
+
+**Implementation.** Facts link to source documents and retain page/location details and quotations when available. Generation builds a fact/document reference appendix for review. Re-parsing combines the original fact, source context and the user's objection. Editing and rewriting store content snapshots, revision numbers, editor roles and change information; Agent records retain inputs, outputs and diagnostics.
+
+**Trade-off.** References support human verification, not automatic correctness. Reviewing and confirming facts before drafting is the recommended workflow; the current implementation does not enforce an approved-facts-only gate on every generation path.
+
+Source: [reference payloads and revision writes](backend/app/workers/agent_tasks.py), [fact/objection API](backend/app/routers/facts.py), [revision model](backend/app/models/draft.py), [traceability helper tests](backend/tests/test_traceability_helpers.py).
+
+### 4. Controlling model context and normalizing remote responses
+
+**Challenge.** Large fact selections, long instructions and multiple templates compete for model context. Endpoint response shapes, reasoning tags, empty responses and timeouts also affect downstream processing.
+
+**Implementation.** Configuration bounds fact counts, per-fact text and quotation lengths, reference counts, instruction lengths and output tokens. A shared HTTPX adapter calls an OpenAI-compatible `/chat/completions` endpoint, extracts visible text, removes `<think>` blocks and rejects empty output. A SHA-256 cache key incorporates the model, endpoint, prompts and generation parameters; a short TTL reduces repeated calls for identical requests.
+
+**Trade-off.** Character limits are practical controls, not exact tokenization. Integration depends on endpoint compatibility; the current adapter does not provide native vendor-SDK routing or automatic cross-provider failover.
+
+Source: [model adapter](backend/app/llm/provider.py), [draft context assembly](backend/app/agents/draft_generator.py), [budget configuration](backend/app/config.py), [large-input regression scenarios](backend/tests/test_draft_sections.py).
+
+### 5. Keeping application state useful after asynchronous writes
+
+**Challenge.** Projects, files, facts, drafts and jobs are related. After a Worker finishes, database state, cached lists and the browser can diverge; a generic success message also fails to identify which object changed.
+
+**Implementation.** SQLAlchemy models the relationships, Alembic versions the schema, and list endpoints use sorting, pagination and access-pattern-oriented indexes. Redis list caches have short TTLs and are invalidated after relevant mutations. TanStack Query manages query refresh; Zustand holds local state such as authentication. Run records and alert history show filenames, fact summaries, draft titles and project context where possible.
+
+**Trade-off.** Cache failures can fall back to database queries, but Celery still requires Redis. WebSocket events supplement persistent task state and query refresh rather than replacing them.
+
+Source: [cache service](backend/app/services/cache.py), [migrations](backend/migrations/versions), [Agent run interface](frontend/src/pages/AgentRunsPage.tsx), [notification history](frontend/src/utils/notificationHistory.ts).
+
+### 6. Integrating AI into a maintainable business application
+
+**Challenge.** Documents and facts belong to projects, reference material belongs to users, and the application also needs file lifecycle management, access checks and diagnosable failures.
+
+**Implementation.** REST business routes use JWT identity plus project-membership/object checks. Knowledge queries filter by user ownership, and administrator routes require an administrator flag. Soft deletion/recovery supports business objects. File handling abstracts storage and includes a size-limited database fallback when object storage is unavailable. Request logs include IDs and latency; Agent records retain readable operation context and errors.
+
+**Trade-off.** These are implemented application mechanisms, not a claim of a comprehensive security audit or enterprise compliance certification. Full organization-level permissions and shared team knowledge are not implemented.
+
+Source: [access dependencies](backend/app/deps.py), [file storage and download](backend/app/routers/documents.py), [user knowledge](backend/app/routers/knowledge.py), [request logging](backend/app/main.py).
+
+<a id="tech-stack"></a>
+## Technology and its role
+
+| Layer | Technology | Role in this project |
+|---|---|---|
+| Frontend | React 18, TypeScript, Vite | Component-based pages, typed frontend development and builds. |
+| Client data and navigation | TanStack Query, Zustand, Axios, React Router | Server-state caching/invalidation, local authentication state, API requests and routing. |
+| Language and feedback | i18next, react-i18next, react-hot-toast | Chinese/English UI, operation feedback and alert history. |
+| API | Python, FastAPI, Pydantic, Uvicorn | Async REST endpoints, validation, dependency injection and OpenAPI documentation; deployment targets Python 3.11. |
+| Persistence | PostgreSQL 16, SQLAlchemy 2, asyncpg, Alembic | Relational entities, JSONB metadata, async access, indexes and versioned migrations. |
+| Background processing | Celery, Redis 7 | Parsing/generation queues, Worker separation, retry configuration, caching and Pub/Sub. |
+| Model integration | HTTPX, configurable OpenAI-compatible endpoints | Integration with MiniMax, compatible services or Ollama, depending on the configured gateway/model. |
+| Document processing | PyMuPDF, python-docx, Tesseract/pytesseract, Pillow | PDF/DOCX text extraction, scan OCR and Word draft export. |
+| File storage | Boto3, MinIO, S3-compatible storage | Original files in local or cloud storage, including compatible services such as Cloudflare R2. |
+| Delivery and validation | Docker, Docker Compose, Caddy, pytest, pytest-asyncio, GitHub Actions | Service orchestration, reverse proxying, regression tests and frontend build checks. |
+
+Knowledge filtering currently matches titles and tags before selected material is added to the model context. Embeddings and vector retrieval are not implemented. The technology list describes the repository's actual dependencies and call paths.
+
+<a id="source-guide"></a>
+## Where to start reading the code
+
+| Engineering question | Suggested entry points |
+|---|---|
+| How does a UI action reach the API? | [Frontend API client](frontend/src/api.ts), [project detail page](frontend/src/pages/CaseDetailPage.tsx), [API routes](backend/app/routers). |
+| How does a file become facts? | [Document API](backend/app/routers/documents.py) → [parsing task](backend/app/workers/document_tasks.py) → [extraction Agent](backend/app/agents/fact_extractor.py). |
+| How are facts from different files used in a draft? | [Generation API](backend/app/routers/drafts.py) → [generation Worker](backend/app/workers/agent_tasks.py) → [context and draft plan](backend/app/agents/draft_generator.py). |
+| How are timeouts, caching and failures handled? | [Task recovery](backend/app/services/agent_tasks.py), [cache service](backend/app/services/cache.py), [model adapter](backend/app/llm/provider.py). |
+| How are data changes and regressions represented? | [Models](backend/app/models), [migrations](backend/migrations/versions), [tests](backend/tests), [CI definition](.github/workflows/ci.yml). |
+
+The implementation provides concrete discussion points for async API/Worker boundaries, LLM budgeting and failure handling, heterogeneous document extraction, cross-document evidence assembly, revision snapshots, human review and frontend/backend state synchronization.
+
+## Current scope and boundaries
+
+- This is a runnable application workflow and engineering implementation. It does not automatically perform audit procedures, issue an audit opinion or certify compliance with a standard.
+- Model confidence and coverage diagnostics are not calibrated accuracy measurements. The repository does not provide production throughput, audit-accuracy or time-savings benchmarks supporting such claims.
+- Organization names remain profile/compatibility data, and knowledge is primarily user-scoped. Full team permissions, a client portal and shared team knowledge remain extensions.
+- Implementation notes describe the source available in this repository; planned extensions and evaluation targets are not presented as shipped features. See [naming and backup notes](docs/naming_and_backup.md) for compatibility details and the original archive.
+
+## Further reading
+
+- [中文项目介绍与启动说明](README.md)
+- [Implementation guide](docs/implementation.en.md) · [中文技术实现](docs/implementation.md)
+- [Audit user guide](docs/audit_user_manual.en.md) · [中文操作手册](docs/audit_user_manual.md)
+- [Product scope](docs/product_requirements.md) · [V1 overview](AI%20Agent%20审计协作平台%20V1.md)
+- [Local deployment](docs/deployment_local_economical.md) · [Production deployment](docs/deployment_remote_economical.md) · [Maintenance runbook](docs/remote_maintenance_runbook.md)
+
+Documentation mirrors for the application's `/docs/` entry point live in `frontend/public/docs/`.
+
+---
+
+<a id="running-locally"></a>
 
 ## Quick start with Docker
 

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AuditAI 审计工作流文档 / Audit Workflow Documentation</title>
+    <title>AuditAI 项目介绍与技术文档 / Project and Engineering Overview</title>
     <style>
       :root {
         color-scheme: light;
@@ -42,6 +42,33 @@
         gap: 14px;
         margin-top: 28px;
       }
+      h2 {
+        margin: 28px 0 12px;
+        font-size: 21px;
+        line-height: 1.4;
+      }
+      h3 {
+        margin: 0 0 8px;
+        font-size: 17px;
+      }
+      .overview {
+        display: grid;
+        gap: 16px;
+        margin: 24px 0;
+      }
+      .overview article {
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--panel);
+      }
+      .overview p + p {
+        margin-top: 10px;
+      }
+      code {
+        color: var(--text);
+        font-size: 0.92em;
+      }
       a {
         display: block;
         padding: 18px 20px;
@@ -70,18 +97,38 @@
   </head>
   <body>
     <main>
-      <h1>AuditAI 审计工作流文档</h1>
-      <p>Audit Workflow Documentation · 中文 / English</p>
-      <p>沿用现有证据整理、事实确认、底稿起草和复核流程。AI 输出由审计人员审核。Markdown 文档以浏览器原始文本形式打开。</p>
-      <p>Evidence → confirmed facts → audit drafts → human review. Public Markdown guides open as text.</p>
+      <h1>AuditAI · AI Agent 审计协作平台</h1>
+      <p>Project Overview &amp; Engineering Documentation · 中文 / English</p>
+      <p>把分散的证据材料转为可复核的结构化事实，再结合人工选择的事实、模板与指令，生成审计底稿或报告草稿。</p>
+      <p lang="en">A full-stack AI workspace that turns source documents into reviewable facts and uses selected evidence, references and auditor instructions to draft working papers.</p>
+      <section class="overview" aria-label="项目用途、工程难点与技术栈 / Purpose, engineering and technology">
+        <article>
+          <h2>项目解决什么问题 / What it does</h2>
+          <p>审计材料来自合同、报表、凭证说明、制度和扫描件。系统将上传、解析、事实复核、底稿起草、修订与补材料任务串起来，保留人工核验和判断环节。</p>
+          <p lang="en">Contracts, statements, record descriptions, policies and scans move through one workflow: upload → extract candidate facts → review → draft → revise → follow up. Users remain responsible for evidence verification and final conclusions.</p>
+        </article>
+        <article>
+          <h3>工程难点 / Engineering challenges</h3>
+          <p>重点包括 PDF/OCR 与长文分块、后台任务去重与超时回收、跨文档来源回查、模型输入预算与输出清理，以及异步写入后的查询和缓存刷新。中英文项目介绍逐项解释实现、取舍，并给出源码入口。</p>
+          <p lang="en">The implementation covers PDF/OCR and bounded chunking, duplicate-job suppression and stale-task recovery, evidence references, LLM context budgets and response normalization, and cache/query refresh after background writes. The project guides explain the choices and link to the relevant source.</p>
+        </article>
+        <article>
+          <h3>用了哪些技术 / Technology</h3>
+          <p><code>React · TypeScript · Vite · TanStack Query · Zustand</code><br /><code>Python · FastAPI · SQLAlchemy · PostgreSQL · Alembic</code><br /><code>Celery · Redis · HTTPX · S3/MinIO · PyMuPDF · Tesseract</code><br /><code>Docker Compose · Caddy · pytest · GitHub Actions</code></p>
+          <p lang="en">The API handles interaction and job submission; Celery Workers run parsing and generation. PostgreSQL stores business and task state, Redis provides queues and caches, and HTTPX calls configurable OpenAI-compatible model endpoints.</p>
+        </article>
+      </section>
+      <h2>项目介绍与使用文档 / Project guides and documentation</h2>
+      <p>建议先读中英文项目介绍，了解场景、工作流、架构和六个工程难点，再按需查看操作与部署说明。Markdown 文档以浏览器原始文本形式打开。</p>
+      <p lang="en">Start with the project guides for the use case, architecture, six engineering challenges and source-code map. Then explore the user and deployment guides. Markdown files open as text.</p>
       <div class="list">
         <a href="./readme.md">
-          <strong>中文 README 与快速启动</strong>
-          <span>项目概览、本地启动、部署结构和维护入口。</span>
+          <strong>中文项目介绍、技术解读与快速启动</strong>
+          <span>具体使用场景、功能流程、系统架构、工程难点与取舍、技术栈及源码导览。</span>
         </a>
         <a href="./readme.en.md" lang="en">
-          <strong>English README and Quick Start</strong>
-          <span>Project overview, Docker setup, local development and documentation.</span>
+          <strong>English Project Overview, Engineering and Setup</strong>
+          <span>Use case, workflow, architecture, engineering challenges, trade-offs, technology choices and source-code guide.</span>
         </a>
         <a href="./platform-v1.md">
           <strong>AI Agent 审计协作平台 V1</strong>
