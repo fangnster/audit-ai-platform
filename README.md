@@ -1,6 +1,6 @@
 # AuditAI · AI Agent 审计协作平台
 
-[English](README.en.md) · [中文](README.md) · [项目用途](#overview) · [系统架构](#architecture) · [工程难点](#engineering-challenges) · [技术栈](#tech-stack) · [源码导览](#source-guide) · [部署与开发](#running-locally)
+[English](README.en.md) · [中文](README.md) · [界面截图](#interface-previews) · [项目用途](#overview) · [系统架构](#architecture) · [工程难点](#engineering-challenges) · [技术栈](#tech-stack) · [源码导览](#source-guide) · [部署与开发](#running-locally)
 
 > 面向审计证据整理与底稿起草的全栈 AI 应用：将原始材料转为可复核的结构化事实，再结合选定事实、模板和审计人员指令生成底稿或报告草稿。
 
@@ -26,6 +26,27 @@ AuditAI 将工作拆为“项目 → 证据 → 候选事实 → 人工复核 �
 以收入审计材料整理为例：上传一份销售合同、一组凭证说明和一份内控制度后，使用者可以要求系统分别提取合同主体、期间、金额、审批要求和例外情况。系统保存候选事实及来源；审计人员核对后，选择相关事实，要求生成“审计目标、证据摘要、待核实差异、后续程序建议”四部分底稿草稿。
 
 如果某个金额存在异议，可以回到原事实填写修正意见并触发重解析，再调整底稿。这个场景说明的是可使用的工作方式，不代表系统已对真实客户完成审计，也不代表模型建议的程序已经执行。
+
+<a id="interface-previews"></a>
+## 界面截图
+
+截图来自 AuditAI 实际运行的界面，使用虚构的收入审计项目和演示数据。
+
+**审计工作台。** 查看进行中、待审核和已提交的项目，以及最近更新的项目列表。
+
+![AuditAI 中文工作台，显示三个演示审计项目及状态统计](docs/images/audit-dashboard-zh.jpg)
+
+**证据文件。** 上传审计材料，并查看每份材料的解析状态。
+
+![AuditAI 中文证据文件页，展示上传区和样例文件的解析状态](docs/images/audit-evidence-zh.jpg)
+
+**事实复核。** 区分已确认、待确认和有异议的事实，查看审计员可以执行的复核操作。
+
+![AuditAI 中文事实库，展示三条样例事实的复核状态](docs/images/audit-facts-zh.jpg)
+
+**审计底稿。** 展开底稿阅读证据复核正文，并查看编辑、修订历史和导出入口。
+
+![AuditAI 中文底稿页，展示展开的证据复核正文和修订操作](docs/images/audit-drafts-zh.jpg)
 
 <a id="workflow"></a>
 ## 核心工作流与功能

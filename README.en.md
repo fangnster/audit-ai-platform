@@ -1,6 +1,6 @@
 # AuditAI · AI Agent Audit Workspace
 
-[English](README.en.md) · [简体中文](README.md) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
+[English](README.en.md) · [简体中文](README.md) · [Interface previews](#interface-previews) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
 
 > A full-stack AI application for organizing audit evidence and drafting working papers: turn source documents into reviewable, structured facts, then use selected facts, reference material and auditor instructions to produce a draft.
 
@@ -26,6 +26,27 @@ AuditAI breaks that work into **project → evidence → candidate facts → hum
 Consider preparing evidence for a revenue audit. A user uploads a sales contract, supporting voucher descriptions and a control policy, then asks the application to extract parties, periods, amounts, approval requirements and exceptions. Candidate facts are stored with their sources. After reviewing the evidence, the user selects relevant facts and requests a draft with four sections: audit objective, evidence summary, unresolved differences and suggested follow-up procedures.
 
 If an amount is disputed, the user can return to that fact, provide a correction, trigger re-parsing and revise the draft. This is an illustrative workflow, not a claim that the application has audited a real client or performed the procedures it suggests.
+
+<a id="interface-previews"></a>
+## Interface previews
+
+The screenshots show the running AuditAI interface with a fictional revenue audit and synthetic records.
+
+**Dashboard.** See the status of active engagements, reviews, and submissions.
+
+![English AuditAI dashboard showing three fictional engagements and status totals](docs/images/audit-dashboard-en.jpg)
+
+**Evidence documents.** Upload audit files and inspect the parsing status of each file.
+
+![English AuditAI evidence workspace showing the uploader and parsing status for sample documents](docs/images/audit-evidence-en.jpg)
+
+**Fact review.** Distinguish confirmed, pending, and disputed facts, and see the controls available to an auditor.
+
+![English AuditAI fact review showing three sample facts and their review states](docs/images/audit-facts-en.jpg)
+
+**Audit drafts.** Open a draft to read the evidence summary and find editing, revision history, and export controls.
+
+![English AuditAI draft workspace showing an expanded evidence review draft and revision controls](docs/images/audit-drafts-en.jpg)
 
 <a id="workflow"></a>
 ## Workflow and implemented capabilities

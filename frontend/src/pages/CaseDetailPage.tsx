@@ -35,15 +35,15 @@ export default function CaseDetailPage() {
   const updateStatusMutation = useMutation({
     mutationFn: (status: string) => casesApi.update(caseId!, { status }),
     onSuccess: () => {
-      toast.success('审计项目状态已更新', caseMeta())
+      toast.success(t('engagementStatusUpdated'), caseMeta())
       qc.invalidateQueries({ queryKey: ['case', caseId] })
       qc.invalidateQueries({ queryKey: ['cases'] })
     },
-    onError: () => toast.error('状态更新失败', caseMeta()),
+    onError: () => toast.error(t('updateFailed'), caseMeta()),
   })
 
   if (isLoading) return <div style={{ padding: 40, textAlign: 'center' }}><span className="spinner" /></div>
-  if (!c) return <div style={{ padding: 40, color: 'var(--danger)' }}>审计项目不存在</div>
+  if (!c) return <div style={{ padding: 40, color: 'var(--danger)' }}>{t('engagementNotFound')}</div>
 
   const statusColors: Record<string,string> = {
     intake:'badge-gray', active:'badge-blue', review:'badge-yellow', submitted:'badge-green', approved:'badge-gold',
@@ -72,15 +72,15 @@ export default function CaseDetailPage() {
               <span className={`badge ${statusColors[c.status] ?? 'badge-gray'}`}>{statusLabels[c.status] || c.status}</span>
             </div>
             <div style={{ display: 'flex', gap: 20, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              <span>类型: <strong style={{ color: 'var(--text-primary)' }}>{auditTypeLabel(c.case_type, i18n.language)}</strong></span>
+              <span>{t('type')}: <strong style={{ color: 'var(--text-primary)' }}>{auditTypeLabel(c.case_type, i18n.language)}</strong></span>
               <span>{t('updatedAt')}: {formatLocalDateTime(c.updated_at || c.created_at, i18n.language)}</span>
-              {c.client_name && <span>被审计单位: <strong style={{ color: 'var(--text-primary)' }}>{c.client_name}</strong></span>}
-              {c.client_email && <span>被审计单位邮箱: <strong style={{ color: 'var(--text-primary)' }}>{c.client_email}</strong></span>}
-              {c.client_phone && <span>被审计单位电话: <strong style={{ color: 'var(--text-primary)' }}>{c.client_phone}</strong></span>}
+              {c.client_name && <span>{t('auditedEntity')}: <strong style={{ color: 'var(--text-primary)' }}>{c.client_name}</strong></span>}
+              {c.client_email && <span>{t('auditedEntityEmail')}: <strong style={{ color: 'var(--text-primary)' }}>{c.client_email}</strong></span>}
+              {c.client_phone && <span>{t('auditedEntityPhone')}: <strong style={{ color: 'var(--text-primary)' }}>{c.client_phone}</strong></span>}
             </div>
           </div>
           <div style={{ minWidth: 180 }}>
-            <label className="form-label" style={{ fontSize: '0.75rem' }}>审计项目状态</label>
+            <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('engagementStatus')}</label>
             <select
               className="form-select"
               value={c.status}

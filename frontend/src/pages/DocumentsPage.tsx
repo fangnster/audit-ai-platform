@@ -808,13 +808,13 @@ export default function DocumentsPage() {
             {/* Pagination — always visible */}
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, padding: '12px 0', borderTop: '1px solid var(--border)' }}>
               <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-                <ChevronLeft size={14} /> 上一页
+                <ChevronLeft size={14} /> {t('previousPage')}
               </button>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                第 {page} 页 / 共 {totalPages} 页（{sortedDocs.length} 条）
+                {t('pageSummary', { page, totalPages, total: sortedDocs.length })}
               </span>
               <button className="btn btn-ghost btn-sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
-                下一页 <ChevronRight size={14} />
+                {t('nextPage')} <ChevronRight size={14} />
               </button>
             </div>
           </>
