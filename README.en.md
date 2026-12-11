@@ -2,11 +2,13 @@
 
 **[View all 6 interface screenshots →](#interface-previews)**
 
+AuditAI turns scattered audit documents into traceable evidence and draft working papers.
+
+- **Organize evidence.** Extract facts from contracts, statements, and scans with source references.
+- **Review findings.** Check the originals, confirm or correct facts, and flag missing evidence.
+- **Draft working papers.** Use selected facts to draft reports, track revisions, and export.
+
 [English](README.en.md) · [简体中文](README.md) · [Overview](#overview) · [Architecture](#architecture) · [Engineering challenges](#engineering-challenges) · [Technology](#tech-stack) · [Source guide](#source-guide) · [Run locally](#running-locally)
-
-> A full-stack AI application for organizing audit evidence and drafting working papers: turn source documents into reviewable, structured facts, then use selected facts, reference material and auditor instructions to produce a draft.
-
-The application connects document processing, model calls, background jobs, human review, revision history and business data management. Its engineering focus is making slow and variable model responses usable inside an observable, retryable workflow with evidence references.
 
 <a id="overview"></a>
 ## What the project does
